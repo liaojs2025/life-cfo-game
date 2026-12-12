@@ -1,4 +1,4 @@
-# 人生 CFO · 投资年代记 v2.1.1
+# 人生 CFO · 投资年代记 v2.2
 
 [开始游戏](https://liaojs2025.github.io/life-cfo-game/) · [图文手册](docs/GUIDE.md) · [数据与来源](docs/ATLAS-DATA.md) · [发布记录](docs/RELEASE.md)
 
@@ -27,7 +27,7 @@ cd life-cfo-game
 npm run dev
 ```
 
-打开 [本地游戏](http://127.0.0.1:4173)，旧版路径为 `/legacy.html`。新版公开区仅在原有成绩上增加昵称，历史匿名成绩保留。署名通关的逐年记录留在后台。迁移和 JSONL 导出见[本地验收说明](docs/RELEASE.md)。
+打开 [本地游戏](http://127.0.0.1:4173)，旧版路径为 `/legacy.html`。新版公开区仅在原有成绩上增加昵称，历史匿名成绩保留。署名通关的逐年记录留在后台。迁移和 JSONL 导出见[发布与维护说明](docs/RELEASE.md)。
 
 ```sh
 npm test

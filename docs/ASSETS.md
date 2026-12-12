@@ -4,7 +4,7 @@
 
 股民茶座的看报牛、熊和取名骰子为内联 SVG，分别在 `dist/yearbook.js` 与 `dist/journal-art.js` 中绘制。报刊标题只链接外部资料，不复制原图。桌面、窄屏和对话框验收图位于本地忽略目录 `output/playwright/december/`，不随站点打包。该目录的 `review.html` 为预览画册，`analytics.html` 为四局独立测试数据的导出样例，`sample-ranking.png` 展示同一批演示局的榜单。
 
-## 2026-12-12 · v2.1 本地界面验收
+## 2026-12-12 · v2.2 界面素材与验收
 
 - `dist/assets/harbor.jpg` 与 `dist/assets/tokyo.jpg` 为内置 ImageGen 生成的纽约港、东京旅行版画，分别使用青绿与朱红主色，输出为 1350 × 643 的 JPEG。仅用于选局车票、开年邮票和终局纪念图。80 张历史新闻照片及其署名、许可、来源均保持不变。
 - `dist/assets/atlas-mark.svg` 与 `dist/journal-art.js` 中的书册与地球标记、棋子、印章、装饰线和控件图标由项目绘制。浏览器将城市版画与当前存档的终局数字排成 1080 × 1350 的 PNG，无需上传存档、密钥或对手分析。

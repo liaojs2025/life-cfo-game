@@ -326,7 +326,7 @@ function rules() {
 function masthead() {
   mast.innerHTML = `<div class="wrap topbar">
     <button class="brand" data-act="home">${state ? icon('back')+'回到首页' : '<img src="./assets/atlas-mark.svg" alt="">人生 CFO'}</button>
-    <span class="edition">${state && runNickname ? '<bdi class="mast-player">'+esc(runNickname)+'</bdi>' : 'Portfolio Atlas <small>v2.1</small>'}</span>
+    <span class="edition">${state && runNickname ? '<bdi class="mast-player">'+esc(runNickname)+'</bdi>' : 'Portfolio Atlas <small>v2.2</small>'}</span>
     <nav class="mast-actions" aria-label="游戏菜单">
       <button data-act="help">${icon('guide')}玩法说明</button>
       ${state ? '' : `<button data-act="scores" aria-label="玩家足迹">${icon('trophy')}<span>玩家足迹</span></button>`}

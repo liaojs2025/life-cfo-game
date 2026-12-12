@@ -1,4 +1,4 @@
-# 投资年代记 v2.1.1 · 游戏手册
+# 投资年代记 v2.2 · 游戏手册
 
 [打开游戏](https://liaojs2025.github.io/life-cfo-game/) · [行情口径](ATLAS-DATA.md) · [新闻及照片出处](ATLAS-PRESS.md)
 
