@@ -1,4 +1,4 @@
-import { startCommunity } from './community.js';
+import { localPreview, startScoreboard } from './community.js?scores=2';
 import { adjustAllocation } from './atlas-allocation.js';
 import { normalizeNickname } from './player-name.js';
 import { previousEdition, margins, editionContents, switchHeadlines } from './yearbook.js';
@@ -48,7 +48,8 @@ const rivalStyles = {
   aggressive: `股票仓位至少 ${CAMPAIGN_RULES.aggressiveMinStocks}%`,
   conservative: `股票仓位至多 ${CAMPAIGN_RULES.conservativeMaxStocks}%`,
 };
-let sharedStats = null, statsOffline = false;
+const previewScores = localPreview();
+let sharedStats = null, statsOffline = false, localScores = false;
 let state = null,
   runNickname = '',
   draft = null,
@@ -242,6 +243,7 @@ function resume(country, confirmed=false) {
     return;
   }
   if (!runNickname && !state.finished) runNickname = normalizeNickname(signature);
+  if (state.finished) void community.refresh();
   resetView();
   persist();
   render();
@@ -382,16 +384,19 @@ function communityPanel() {
   return `<section class="community" data-community aria-label="玩家足迹">
     <div class="community-top"><h2>玩家足迹</h2><p><strong>${count('views')}</strong> 次浏览</p><p><strong>${count('completions')}</strong> 次完整通关</p>
     <button type="button" class="action-link" data-act="stats-retry">${icon('refresh')}${statsOffline?'统计暂未同步 · 重试':'刷新成绩'}</button></div>
-    <p class="score-note">按扣费前组合累计回报排名 · 时间为北京时间</p>
+    ${previewScores ? `<div class="score-source"><strong>${localScores?'本地测试榜':'线上总榜'}</strong>
+      <span>试玩只记本机 · <a href="https://liaojs2025.github.io/life-cfo-game/" target="_blank" rel="noopener noreferrer">前往正式游戏 ↗</a></span><button type="button" data-act="score-source">${localScores?'返回线上总榜':'查看本地测试榜'}</button></div>` : ''}
+    <p class="score-note">按扣费前组合累计回报排名 · 时间为北京时间${statsOffline&&sharedStats?' · 同步未完成，成绩可能有延迟':''}</p>
     <div class="score-columns">${recent}${board}</div></section>`;
 }
-function refreshCommunity(summary, offline) {
-  sharedStats = summary; statsOffline = offline;
+function refreshCommunity(summary, offline, local) {
+  if (localScores===local && statsOffline===offline && JSON.stringify(summary)===JSON.stringify(sharedStats)) return;
+  sharedStats = summary; statsOffline = offline; localScores = local;
   const existing = root.querySelector('[data-community]');
   if (!existing) return;
-  const refocus = document.activeElement === existing.querySelector('[data-act="stats-retry"]');
+  const focused = existing.contains(document.activeElement) && document.activeElement.dataset.act;
   existing.outerHTML = communityPanel();
-  if (refocus) root.querySelector('[data-act="stats-retry"]').focus({preventScroll:true});
+  if (focused) root.querySelector(`[data-community] [data-act="${focused}"]`)?.focus({preventScroll:true});
 }
 function rivalIdentity(id) {
   return `<span class="rival-identity ${id}">${medallion(id)}<span><strong>${names[id]}</strong><small>${rivalStyles[id]}</small></span></span>`;
@@ -415,7 +420,9 @@ function ticket(country) {
     </span>
   </button>`;
 }
-const nameDisclosure = '请用化名，昵称与成绩公开。通关后保存逐年配仓和收支供分析。';
+const nameDisclosure = previewScores
+  ? '本机试玩只记入本地测试榜。正式登榜请从线上入口开始。'
+  : '请用化名，昵称与成绩公开。通关后保存逐年配仓和收支供分析。';
 function landing() {
   const buttons = Object.entries(EDITIONS).map(([id,e])=>`<button data-edition="${id}" aria-pressed="${id===selectedEdition}">${e.name} · ${2027-e.start} 年</button>`).join('');
   return `<div class="journal-intro">
@@ -1237,6 +1244,7 @@ function advance() {
   mode = 'board';
   persist();
   render();
+  if (state.finished) void community.refresh();
   window.scrollTo(0, 0);
   prepare();
 }
@@ -1245,8 +1253,10 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('button, g[data-map-event]');
   if (!el || el.disabled) return;
   const d = el.dataset;
-  if (d.act === 'stats-retry') return void community.retry();
+  if (d.act === 'stats-retry') return void community.refresh();
+  if (d.act === 'score-source') return community.toggle();
   if (d.act === 'scores') {
+    void community.refresh();
     root.querySelector('[data-community]').scrollIntoView();
     root.querySelector('[data-act="stats-retry"]').focus({preventScroll:true});
     return;
@@ -1296,6 +1306,7 @@ document.addEventListener('click', (e) => {
   if (d.tab && state) {
     mode = d.tab;
     render();
+    if (state.finished && mode==='board') void community.refresh();
     root.querySelector('[role="tab"][aria-selected="true"]')?.focus({preventScroll:true});
     return;
   }
@@ -1511,7 +1522,7 @@ if (/^(us|jp)-(short|full)$/.test(previousSlot||'')) {
   }
 }
 render();
-const community = startCommunity(refreshCommunity);
+const community = startScoreboard(refreshCommunity);
 prepare();
 
 function transmissionMap(event) {

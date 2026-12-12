@@ -1,5 +1,18 @@
 # 发布与维护
 
+## v2.2 维护更新 · 共享排行榜 · 2026-12-12
+
+[GitHub Pages](https://liaojs2025.github.io/life-cfo-game/) 与 [Sites](https://life-cfo-investment-lab.sapphirevale1.chatgpt.site/) 共用 Sites 的 `/api/community` 和 D1。服务端按原有口径统一计算总量、近期四局与完整通关前十。游戏进度与离线补传队列按浏览器和网址隔离。旧页面要重新加载一次才能使用本次更新。
+
+| 入口 | 默认展示 | 访问和终局写入 |
+| --- | --- | --- |
+| GitHub Pages、Sites | 线上总榜 | 同一个线上数据库 |
+| `npm run dev` 的 127.0.0.1 或 localhost，端口 4173 | 线上总榜，可切换本地测试榜 | 仅本机 SQLite |
+
+线上 Worker 只对上述两个开发来源增加 GET 读取权限，仍拒绝其写入及写入预检。自动刷新使用只读请求，不新增浏览。若有待补传的成绩，客户端沿用原有编号重试。没有新的数据库迁移，无需将本地历史成绩导入线上。
+
+先部署 Sites，再更新 Pages。核对四个来源的 GET 响应中 `leaderboard` 和 `recent` 的顺序与内容，同时验证正式服务拒绝开发来源的 POST 预检。验收时使用隔离库或模拟写请求，避免把测试访问和成绩带到正式榜。
+
 ## v2.2 · 投资年鉴与署名通关 · 2026-12-12
 
 [在线游戏](https://liaojs2025.github.io/life-cfo-game/) · [v2.2 发行页](https://github.com/liaojs2025/life-cfo-game/releases/tag/v2.2) · [图文手册](GUIDE.md)
@@ -10,7 +23,7 @@
 
 公开区只在原榜单字段上增加昵称。服务端按种子与每年七项整数权重重演署名通关，保存 `finishes.analytics_json`。破产不保存逐年明细。种子、访问编号、模型文字和密钥不写入通关明细。数据库明细与导出的文件仅供本地分析，不放入站点目录。
 
-用 Node.js 22.13+ 从本地预览库只读导出通关记录，每行一局。验收副本请将输入路径换成 `output/playwright/december/review.sqlite`。
+用 Node.js 22.13+ 从本地预览库只读导出通关记录，每行一局。导出其他副本时替换命令中的输入路径。
 
 ```sh
 node scripts/export-finishes.mjs output/community-preview.sqlite > output/finishes.jsonl
@@ -32,7 +45,7 @@ v2.1 通过独立 PR 构建、合并后部署 Pages，正式标签指向主分�
 
 美日两条历史线共有 80 张独立照片、80 篇开年产业侧记和 80 句收盘锐评。简版和完整版重叠年份共用同一档案。每期开局可读三项历史宏观数据，日本早期缺少同期失业率版本的年份显示美元兑日元。已结算的 v1 账本和封存决定按其签发时的信息重放。
 
-### 共享统计
+### v2.0 共享统计（历史记录）
 
 Pages 从固定 Sites Worker 的 `/api/community` 读写统计；D1 绑定名为 `DB`。每次页面加载提交一个随机访问编号，同一请求重试按一次计。匿名终局以国家、路线和一局的随机种子判重。服务端复用游戏的七资产、家计、换仓和费用规则复核年度配仓，再保存总结。破产单独记录。
 
@@ -71,13 +84,13 @@ Pages 从固定 Sites Worker 的 `/api/community` 读写统计；D1 绑定名为
 | 公共前端 | [GitHub Pages](https://liaojs2025.github.io/life-cfo-game/) |
 | 主／旧入口 | `/index.html`（四路线）／`/atlas30.html`（三十年）／`/legacy.html`（港湾城） |
 | 固定中继 | [Sites](https://life-cfo-investment-lab.sapphirevale1.chatgpt.site) 的 `/api/ai` |
-| 本地预览 | Node.js 22+，`npm run dev`，`http://127.0.0.1:4173` |
+| 本地预览 | Node.js 22.13+，`npm run dev`，`http://127.0.0.1:4173` |
 | 静态构建 | `npm run build:pages` → `output/pages` |
 | Worker 构建 | 安装构建依赖 `npm ci` 后执行 `npm run build` → `dist/server/index.js` |
 
 `build:pages` 复制公共资源并排除 `server` 和隐藏目录。Pages 工作流在 `main` 推送后先运行测试、语法检查与构建，再上传静态产物。Sites Worker 负责固定服务商中继，并提供同版前端。镜像中的历史图片由路径白名单指向 GitHub Pages 的同版公开照片。
 
-维护步骤：
+### 维护步骤
 
 1. 更新代码和对应规划、数据、审计、素材文档，运行 `npm test`、`npm run check`；检查差异与公开产物不含凭证。
 2. 浏览器核验主入口与旧入口，尤其国家进度、封存刷新、提前出局、模型失败、迟到响应和小屏布局；记录测试使用规则、模拟响应还是真实模型。
@@ -105,7 +118,7 @@ EFUND 单次年度／复盘上限 **4,000／6,000 token**，其他服务 **2,500
 
 ## 存档与兼容
 
-三十年主入口按国家使用 `life-cfo-atlas-1-` 存档，新账本 `version: 4`。恢复时从种子与封存配置重放，并核对历史和终态；密钥不进入存档或连接偏好。新主玩法暂不提供文件导入、导出或跨设备同步。
+当前四路线按国家与版本使用 `life-cfo-editions-1-` 存档，昵称随本局保存。三十年归档入口按国家使用 `life-cfo-atlas-1-` 存档，新账本 `version: 4`。恢复时从种子与封存配置重放，并核对历史和终态；密钥不进入存档或连接偏好。新主玩法暂不提供文件导入、导出或跨设备同步。
 
 旧入口保留原 `life-cfo-save-v3` 家庭双账本、财务规则和画像。不要因为主入口升级覆盖旧档，也不要把旧版费用、房车、生活值或 2026 模拟收益套用到三十年账本。共用传输导出修改必须回归两个入口。
 

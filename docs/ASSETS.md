@@ -1,5 +1,9 @@
 # 素材与界面截图
 
+## 2026-12-12 · v2.2 文档截图
+
+README 和手册中的 `docs/images/v22-home.png` 与 `docs/images/v22-board.png` 来自 Chrome 桌面版实机截图。首页展示选局和 AI 对手席，投资台展示日本完整版 1987 年开局。截图使用独立测试会话和演示昵称，没有使用玩家存档或真实榜单。
+
 ## 2026-12-12 · 报刊边栏
 
 股民茶座的看报牛、熊和取名骰子为内联 SVG，分别在 `dist/yearbook.js` 与 `dist/journal-art.js` 中绘制。报刊标题只链接外部资料，不复制原图。桌面、窄屏和对话框验收图位于本地忽略目录 `output/playwright/december/`，不随站点打包。该目录的 `review.html` 为预览画册，`analytics.html` 为四局独立测试数据的导出样例，`sample-ranking.png` 展示同一批演示局的榜单。

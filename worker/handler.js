@@ -174,7 +174,9 @@ export async function relay(request, upstreamFetch = fetch) {
 
 const publicStatsOrigins = new Set([PUBLIC_RELAY_ORIGIN, 'https://liaojs2025.github.io']);
 export const community = (request, db, local=false) => communityRequest(request, db, {
-  allowedOrigins: local ? ALLOWED_ORIGINS : publicStatsOrigins, readBounded: boundedText,
+  // Local previews can read the public board, but may only record results in their own SQLite DB.
+  allowedOrigins: local || request.method === 'GET' ? ALLOWED_ORIGINS : publicStatsOrigins,
+  readBounded: boundedText,
 });
 
 export default {

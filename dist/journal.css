@@ -212,6 +212,9 @@
 .community-top .action-link { margin-left: auto; font-size: 13px; padding: 6px 0; }
 .community .glyph { margin-right: 7px; }
 .score-note, .score-column header span, .score-list small { color: var(--muted); font-size: 12px; }
+.score-source { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+.score-source strong { color: var(--deep); }
+.score-source button { font: inherit; padding: 4px 0; color: var(--deep); text-decoration: underline; text-underline-offset: 3px; }
 .community .score-note { margin: 6px 0 16px; }
 .score-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 30px; align-items: start; }
 .score-column { border-top: 2px solid var(--deep); }
