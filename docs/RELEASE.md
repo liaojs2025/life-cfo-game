@@ -1,5 +1,23 @@
 # 发布与维护
 
+## v2.2 · 投资年鉴与署名通关 · 2026-12-12
+
+[在线游戏](https://liaojs2025.github.io/life-cfo-game/) · [v2.2 发行页](https://github.com/liaojs2025/life-cfo-game/releases/tag/v2.2) · [图文手册](GUIDE.md)
+
+本次新增车票式选局、双栏年度报刊、现金联动配仓和署名成绩。保留原有四路线存档及收益口径。新局的昵称在客户端与服务端均校验，使用 NFC 规范化的 1–12 个文字、数字、下划线或短横线。只在终局随原配仓记录提交。昵称可重名，只是本局署名。历史匿名记录仍显示「匿名玩家」。
+
+新版服务依赖 `drizzle/0002_finish_analytics.sql`。部署时先备份并应用迁移，核对旧行和计数，再更新 Worker，确认 `/api/community` 暴露 `X-Community-Version: 2` 后更新前端。预览服务在首次打开本地 SQLite 时自动应用迁移。旧版匿名补传保持摘要，署名终局单独排队，遇到旧服务时等待升级再重试。总分、昵称与通关明细同一条 SQL 插入，重传不覆盖同一局原值。
+
+公开区只在原榜单字段上增加昵称。服务端按种子与每年七项整数权重重演署名通关，保存 `finishes.analytics_json`。破产不保存逐年明细。种子、访问编号、模型文字和密钥不写入通关明细。数据库明细与导出的文件仅供本地分析，不放入站点目录。
+
+用 Node.js 22.13+ 从本地预览库只读导出通关记录，每行一局。验收副本请将输入路径换成 `output/playwright/december/review.sqlite`。
+
+```sh
+node scripts/export-finishes.mjs output/community-preview.sqlite > output/finishes.jsonl
+```
+
+旧记录的 `nickname`、`analytics` 可为空。明细版本 1 记录币种、规则版本、起始年龄、总净流入、总费用、投资损益和含截至期的 `maxDrawdownThroughAsOf`。终局风险表沿用完整年度口径。`years` 数组逐年列出期末日、当期占全年比例、年龄、七类配仓、期初末净值、投资本金与损益、回报和收益指数、费用拆分、模拟家庭收入、支出、意外收入、净流入、已发生事件及金额。配仓为整数百分比，回报和回撤用小数，货币字段沿用本局 USD 或 JPY。
+
 **v2.1 · 投资的购买力 · 2026-11-25**
 
 [在线游戏](https://liaojs2025.github.io/life-cfo-game/) · [v2.1 发行页](https://github.com/liaojs2025/life-cfo-game/releases/tag/v2.1) · [图文手册](GUIDE.md)

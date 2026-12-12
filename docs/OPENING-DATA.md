@@ -1,5 +1,13 @@
 # 开年读数
 
+## 上年新闻栏（v2.2 · 2026-12-12）
+
+`dist/yearbook.js` 在开年年份上减一，选取 1986–2025 年的美国或日本资料。当地精选来自 `press-us.js` 和 `press-jp.js`，每国每年十项，侧重当地，也收录有国际影响的事件。序号为编排顺序。标题是中文概述，点击可查新闻、新闻稿或档案，部分为事后回顾。网页只列当时已经发生的事实，外部文章可能含后来进展。报道原文、第三方图片与统计脚本不嵌入游戏。
+
+2015–2025 年另有 `press-global.js`。按 Google Year in Search 的全球 Global News 或 News 分类保留十项的原有次序，每项链接到该话题下的一篇代表性报道。参见 [2015 年榜](https://trends.withgoogle.com/year-in-search/2015/)、[2016 年榜](https://trends.withgoogle.com/year-in-search/2016/) 和 [2025 年榜](https://trends.withgoogle.com/year-in-search/2025/)。热搜衡量搜索热度增幅。更早年份的分类和数量不统一，例如 [2014 年](https://trends.withgoogle.com/year-in-search/2014/) 全球新闻只列八项。游戏在这一段仅列当地编辑精选。
+
+## 原有宏观读数
+
 美国和日本各有 40 张开年面板，覆盖 1987–2026。每张面板有三个同期可见的读数。表内 `period` 是统计月，`availableBy` 是可见日期的上界。来源列显示「公布」时使用实际发布日期，显示「截至」时使用保守的月末边界。政策利率用年末有效值，宏观月报取开局前已经发布的月份。
 
 | 开年指标 | 取值与来源 |
