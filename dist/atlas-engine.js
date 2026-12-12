@@ -314,9 +314,10 @@ function replacements(previousLabels, labels) {
 
 // The public scorekeeper needs only the player's allocations. Use the same
 // seeded family, accounting and fee functions as the game, without AI records.
-export function replayPlayerFinish({ country, edition, seed, allocations }) {
+export function replayPlayerFinish({ country, edition, seed, allocations }, { includeAnalytics = false } = {}) {
   const state = newCampaign({ country, edition, seed });
   const years = getCampaignYears(country, edition);
+  const ledger = [];
   if (!Array.isArray(allocations) || !allocations.length || allocations.length > years.length)
     throw new Error('结算期数无效');
   let account = state.accounts.player;
@@ -328,17 +329,34 @@ export function replayPlayerFinish({ country, edition, seed, allocations }) {
     const year = years[round];
     const life = lifeYear(state);
     const labels = Object.fromEntries(year.assets.map(asset => [asset.key, asset.label]));
-    account = settleAccount(account, allocation, year.returns, life.cashflow, round, {
+    const settled = settleAccount(account, allocation, year.returns, life.cashflow, round, {
       replacementKeys: replacements(previousLabels, labels),
-    }).account;
+    });
+    account = settled.account;
+    if (includeAnalytics) {
+      // Keep a fixed set of simulated values, never the incoming event or campaign state.
+      const { startNetWorth, endNetWorth, investedCapital, investmentProfit, contribution,
+        fees, tradingFees, replacementFees, liquidationFees, portfolioReturn, returnIndex } = settled.record;
+      const { income, expense, windfall } = life.cashflow;
+      ledger.push({ year: year.year, asOf: year.asOf, periodFraction: year.periodFraction, age: state.age,
+        allocation, startNetWorth, endNetWorth, investedCapital, investmentProfit, portfolioReturn, returnIndex,
+        fees, tradingFees, replacementFees, liquidationFees, income, expense, windfall, contribution,
+        events: life.events.map(({ id, amount }) => ({ id, amount })) });
+    }
     previousLabels = labels;
     state.household = life.household;
     state.round++;
     state.age += year.periodFraction;
   }
   if (!account.bankrupt && state.round !== years.length) throw new Error('旅程尚未结束');
-  return { country, edition, outcome: account.bankrupt ? 'bankruptcy' : 'completed',
+  const score = { country, edition, outcome: account.bankrupt ? 'bankruptcy' : 'completed',
     year: years[state.round-1].year, wealth: Math.round(accountNetWorth(account)), investmentReturn: account.returnIndex-1 };
+  if (includeAnalytics && !account.bankrupt) {
+    score.analytics = { version: 1, rulesVersion: state.version, currency: COUNTRIES[country].currency,
+      startAge: state.startAge, totalContribution: account.totalContribution, totalFees: account.totalFees,
+      totalInvestmentProfit: account.totalInvestmentProfit, maxDrawdownThroughAsOf: account.maxDrawdown, years: ledger };
+  }
+  return score;
 }
 
 export function settleCampaign(state, playerAllocation, suppliedPack = null) {

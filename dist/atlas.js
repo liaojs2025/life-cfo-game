@@ -1,4 +1,8 @@
 import { startCommunity } from './community.js';
+import { adjustAllocation } from './atlas-allocation.js';
+import { normalizeNickname } from './player-name.js';
+import { previousEdition, margins, editionContents, switchHeadlines } from './yearbook.js';
+import { icon, medallion, ornament, postmark, souvenirPNG } from './journal-art.js';
 import { getEraNote } from './era-notes.js';
 import { getHistoricalEmployment } from './opening-indicators.js';
 import { CPI_SOURCES, getPricePath, toStartPurchasingPower } from './atlas-inflation.js';
@@ -36,16 +40,17 @@ const root = document.querySelector('#atlas'),
 const compactChart = window.matchMedia('(max-width: 540px)');
 const ids = ACCOUNT_IDS,
   names = { player: '你', aggressive: '进取型 AI', conservative: '稳健型 AI' },
-  assetColors = ['#789594', '#08775e', '#6281ad', '#c39740', '#5c72a0', '#b66e50', '#92759d'];
+  assetColors = ['#778b77', '#176554', '#507499', '#c58c26', '#365371', '#bd5838', '#896487'];
 const countryNames = { us: '美国', jp: '日本' },
   savePrefix = 'life-cfo-editions-1-',
   activeKey = savePrefix + 'active';
 const rivalStyles = {
-  aggressive: { piece: '♞', mandate: `股票仓位至少 ${CAMPAIGN_RULES.aggressiveMinStocks}%` },
-  conservative: { piece: '♜', mandate: `股票仓位至多 ${CAMPAIGN_RULES.conservativeMaxStocks}%` },
+  aggressive: `股票仓位至少 ${CAMPAIGN_RULES.aggressiveMinStocks}%`,
+  conservative: `股票仓位至多 ${CAMPAIGN_RULES.conservativeMaxStocks}%`,
 };
 let sharedStats = null, statsOffline = false;
 let state = null,
+  runNickname = '',
   draft = null,
   pack = null,
   review = null,
@@ -66,6 +71,7 @@ let config = { ...DEFAULT_API_CONFIG, apiKey: '' },
   epoch = 0,
   toastTimer;
 let selectedEdition = stored(savePrefix+'edition') === 'full' ? 'full' : 'short';
+let signature = normalizeNickname(stored(savePrefix+'nickname'));
 const slot = (country,edition=selectedEdition) => country+'-'+edition;
 const invalidSaves = new Set();
 function stored(k) {
@@ -94,7 +100,7 @@ function prefs() {
 prefs();
 function persist() {
   if (!state) return;
-  write(savePrefix + slot(state.country,state.edition), JSON.stringify({ state, draft, pack, review, pending, enabled }));
+  write(savePrefix + slot(state.country,state.edition), JSON.stringify({ state, draft, pack, review, pending, enabled, nickname:runNickname }));
   write(activeKey, slot(state.country,state.edition));
 }
 function loadGame(country) {
@@ -104,6 +110,7 @@ function loadGame(country) {
     const s = JSON.parse(raw);
     state = restoreCampaign(s.state);
     if (state.country !== country || state.edition !== selectedEdition) throw Error('国家不符');
+    runNickname = normalizeNickname(s.nickname);
     draft = validateAllocation(s.draft);
     pack = s.pack && !state.finished ? validateCampaignPack(s.pack, state) : null;
     review = s.review && state.finished ? validateCampaignReview(s.review, state) : null;
@@ -164,8 +171,26 @@ function cancel() {
   busy = '';
   err = '';
 }
+function chooseNickname() {
+  const nickname = normalizeNickname(signature);
+  if (nickname) {
+    signature = nickname;
+    write(savePrefix+'nickname',nickname);
+    return nickname;
+  }
+  if (state) home();
+  close();
+  const input = root.querySelector('#nickname');
+  input.setAttribute('aria-invalid','true');
+  root.querySelector('#name-note').textContent = '请先取个昵称，限 1–12 个字，可用文字、数字、下划线或短横线。';
+  input.focus();
+  return '';
+}
 function initial(country) {
+  const nickname = chooseNickname();
+  if (!nickname) return;
   cancel();
+  runNickname = nickname;
   state = newCampaign({ country, edition:selectedEdition, seed: globalThis.crypto.randomUUID() });
   draft = {cash:15,broad:35,bond:20,gold:10,tech:10,consumer:5,health:5};
   pack = null;
@@ -191,7 +216,22 @@ function resetView() {
   close();
   window.scrollTo(0, 0);
 }
-function resume(country) {
+function resume(country, confirmed=false) {
+  const saved = stored(savePrefix+slot(country));
+  if (!saved) return initial(country);
+  let owner = '', finished = false;
+  try {
+    const entry = JSON.parse(saved);
+    owner = normalizeNickname(entry.nickname);
+    finished = !!entry.state?.finished;
+  } catch {}
+  if (!owner && !finished && !chooseNickname()) return;
+  if (owner && !confirmed && signature.trim() !== owner) {
+    modal('这张旅票已有署名', `<p>这份存档属于「${esc(owner)}」。继续时会保留原昵称，开新局将替换这份存档。</p>
+      <div class="actions"><button class="primary" data-resume="${country}">以原昵称继续</button>
+      <button class="secondary" data-new="${country}">另开新局</button><button data-act="close">返回</button></div>`);
+    return;
+  }
   cancel();
   if (!loadGame(country)) {
     if (invalidSaves.has(slot(country))) {
@@ -201,6 +241,7 @@ function resume(country) {
     initial(country);
     return;
   }
+  if (!runNickname && !state.finished) runNickname = normalizeNickname(signature);
   resetView();
   persist();
   render();
@@ -220,9 +261,11 @@ function home() {
   root.focus({preventScroll:true});
 }
 function newPrompt(country, damaged = false) {
+  const nickname = normalizeNickname(signature);
+  if (!nickname) return chooseNickname();
   modal(
     damaged ? '重新开始这份旅程？' : `重开${countryNames[country]}旅程？`,
-    `<p>${damaged ? '当前存档未通过核账。开始新局将替换这份存档。' : '开始新局会替换当前国家和版本的进度，并生成新的家庭经历。'}</p><div class="actions" style="margin-top:18px"><button class="primary" data-new="${country}">开始新局</button><button class="secondary" data-act="close">返回</button></div>`,
+    `<p>新局署名「${esc(nickname)}」。${damaged ? '当前存档未通过核账。开始新局将替换这份存档。' : '开始新局会替换当前国家和版本的进度，并生成新的家庭经历。'}</p><div class="actions" style="margin-top:18px"><button class="primary" data-new="${country}">开始新局</button><button class="secondary" data-act="close">返回</button></div>`,
   );
 }
 function prepare() {
@@ -281,12 +324,18 @@ function rules() {
   render();
 }
 function masthead() {
-  const homeLabel = state ? '回到首页' : '人生 CFO';
-  mast.innerHTML = `<div class="wrap topbar"><button class="brand" data-act="home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 25 12 13l7 6L29 5M4 29h25" fill="none" stroke="#ffda76" stroke-width="2.5"/></svg>${homeLabel}</button><div class="mast-actions"><span class="edition">Portfolio Atlas · v2.1</span><button data-act="help">玩法</button><button data-act="settings">${config.apiKey ? 'AI 对手已配置' : '连接 AI 对手'}</button></div></div>`;
+  mast.innerHTML = `<div class="wrap topbar">
+    <button class="brand" data-act="home">${state ? icon('back')+'回到首页' : '<img src="./assets/atlas-mark.svg" alt="">人生 CFO'}</button>
+    <span class="edition">${state && runNickname ? '<bdi class="mast-player">'+esc(runNickname)+'</bdi>' : 'Portfolio Atlas <small>v2.1</small>'}</span>
+    <nav class="mast-actions" aria-label="游戏菜单">
+      <button data-act="help">${icon('guide')}玩法说明</button>
+      ${state ? '' : `<button data-act="scores" aria-label="玩家足迹">${icon('trophy')}<span>玩家足迹</span></button>`}
+      <button data-act="settings">${icon('settings')}${config.apiKey ? 'AI 对手已配置' : '连接 AI 对手'}</button>
+    </nav></div>`;
 }
 function foot() {
   const oldArchive = stored('life-cfo-atlas-1-us') || stored('life-cfo-atlas-1-jp');
-  const position = state ? `${countryNames[state.country]} · ${EDITIONS[state.edition].name} · ${storageOK?'已保存':'本次进度未能写入浏览器'}` : '人生 CFO · 投资年代记';
+  const position = state ? `${esc(runNickname || '匿名玩家')} · ${countryNames[state.country]} · ${EDITIONS[state.edition].name} · ${storageOK?'已保存':'本次进度未能写入浏览器'}` : '人生 CFO · 投资年代记';
   return `<footer class="foot"><span>${position}</span><span><button data-act="sources">数据来源</button>${state?'　<button data-act="home">国家与版本</button>　<button data-act="restart">重开本局</button>':''}${oldArchive?'　<a href="./atlas30.html">继续三十年旧存档</a>':''}${stored('life-cfo-save-v3')?'　<a href="./legacy.html">港湾城旧存档</a>':''}</span></footer>`;
 }
 const scoreAmount = new Intl.NumberFormat('zh-CN',{maximumFractionDigits:0});
@@ -320,19 +369,19 @@ function communityList(ranked) {
     const currency = result.country==='jp' ? '日元' : '美元';
     const balance = scoreAmount.format(result.wealth);
     return `<li>${ranked ? `<span class="score-rank" aria-label="第 ${index+1} 名">${String(index+1).padStart(2,'0')}</span>` : ''}
-      <div class="score-route"><b>${esc(country.name)} · ${2027-route.start} 年</b>${ranked ? '' : `<span class="score-outcome">${status}</span>`}
+      <div class="score-route"><bdi class="player-byline">${esc(normalizeNickname(result.nickname) || '匿名玩家')}</bdi><span class="score-place">${esc(country.name)} · ${2027-route.start} 年</span>${ranked ? '' : `<span class="score-outcome">${status}</span>`}
       <small>${scoreTime(result)}</small></div>
-      <div class="score-value"><strong class="${result.investmentReturn<0?'loss':'gain'}">${scoreReturn.format(result.investmentReturn)}</strong><small>净资产 ${balance} ${currency}</small></div></li>`;
+      <div class="score-value"><strong class="${result.investmentReturn<0?'loss':'gain'}">${scoreReturn.format(result.investmentReturn)}</strong><small>净资产 <span>${balance} ${currency}</span></small></div></li>`;
   }).join('');
   return ranked ? `<ol class="score-list ranked-scores">${rows}</ol>` : `<ul class="score-list recent-scores">${rows}</ul>`;
 }
 function communityPanel() {
   const count = key => sharedStats ? sharedStats[key].toLocaleString('zh-CN') : '—';
-  const recent = `<section class="score-column" aria-label="近期匿名成绩"><header><h3>近期匿名成绩</h3><span>最近 4 局</span></header>${communityList(false)}</section>`;
-  const board = `<section class="score-column" aria-label="通关收益榜"><header><h3>通关收益榜</h3><span>总榜 · 前 10 名</span></header>${communityList(true)}</section>`;
+  const recent = `<section class="score-column" aria-label="近期成绩"><header><h3>${icon('clock')}近期成绩</h3><span>最近 4 局</span></header>${communityList(false)}</section>`;
+  const board = `<section class="score-column" aria-label="通关收益榜"><header><h3>${icon('trophy')}通关收益榜</h3><span>总榜 · 前 10 名</span></header>${communityList(true)}</section>`;
   return `<section class="community" data-community aria-label="玩家足迹">
     <div class="community-top"><h2>玩家足迹</h2><p><strong>${count('views')}</strong> 次浏览</p><p><strong>${count('completions')}</strong> 次完整通关</p>
-    <button type="button" class="action-link" data-act="stats-retry">${statsOffline?'统计暂未同步 · 重试':'刷新成绩'}</button></div>
+    <button type="button" class="action-link" data-act="stats-retry">${icon('refresh')}${statsOffline?'统计暂未同步 · 重试':'刷新成绩'}</button></div>
     <p class="score-note">按扣费前组合累计回报排名 · 时间为北京时间</p>
     <div class="score-columns">${recent}${board}</div></section>`;
 }
@@ -345,37 +394,87 @@ function refreshCommunity(summary, offline) {
   if (refocus) root.querySelector('[data-act="stats-retry"]').focus({preventScroll:true});
 }
 function rivalIdentity(id) {
-  const {piece, mandate} = rivalStyles[id];
-  return `<span class="rival-identity ${id}"><span class="rival-piece" aria-hidden="true">${piece}</span><span><strong>${names[id]}</strong><small>${mandate}</small></span></span>`;
+  return `<span class="rival-identity ${id}">${medallion(id)}<span><strong>${names[id]}</strong><small>${rivalStyles[id]}</small></span></span>`;
 }
+const printPath = country => './assets/' + (country === 'us' ? 'harbor' : 'tokyo') + '.jpg';
+function ticket(country) {
+  const us = country === 'us';
+  const action = stored(savePrefix+slot(country)) ? '继续旅程' : '开启旅程';
+  return `<button class="ticket ${country}" data-country="${country}">
+    <span class="ticket-art">
+      <img src="${printPath(country)}" alt="" width="1350" height="643">
+      <span class="destination">
+        <span class="country-name">${countryNames[country]}</span>
+        <span class="country-en" lang="en">${us ? 'United States' : 'Japan'}</span>
+      </span>
+    </span>
+    <span class="ticket-stub">
+      <span class="ticket-years">${EDITIONS[selectedEdition].start} <i>–</i> 2026</span>
+      <span class="currency">${us ? '美元' : '日元'} <b>${COUNTRIES[country].currency}</b></span>
+      <span class="ticket-action">${action} ${icon('arrow')}</span>
+    </span>
+  </button>`;
+}
+const nameDisclosure = '请用化名，昵称与成绩公开。通关后保存逐年配仓和收支供分析。';
 function landing() {
-  const buttons=Object.entries(EDITIONS).map(([id,e])=>`<button data-edition="${id}" aria-pressed="${id===selectedEdition}"><b>${e.name} · ${2027-e.start} 年</b><small>${e.start} — 2026</small></button>`).join('');
-  return `<div class="intro journal-intro"><div><div class="overline">Portfolio Atlas / v2.1</div><h1>投资年代记</h1></div><p>翻开当年的新闻，为家庭配仓。<br>同一起点，你能跑赢两位 AI 智能体吗？</p></div>
-    <div class="edition-select" aria-label="旅程长度">${buttons}</div>
-    <section class="country-grid" aria-label="选择国家">${['us','jp'].map(c=>`<button class="country ${c}" data-country="${c}"><span class="country-code">${c==='us'?'New York':'Tokyo'}</span><span><span class="country-name">${countryNames[c]}</span><span class="country-en">${c==='us'?'UNITED STATES · USD':'JAPAN · JPY'}</span><span class="country-detail">${EDITIONS[selectedEdition].name}　/　${stored(savePrefix+slot(c))?'继续旅程':'开启旅程'}</span></span><span class="country-arrow" aria-hidden="true">↗</span></button>`).join('')}</section>
+  const buttons = Object.entries(EDITIONS).map(([id,e])=>`<button data-edition="${id}" aria-pressed="${id===selectedEdition}">${e.name} · ${2027-e.start} 年</button>`).join('');
+  return `<div class="journal-intro">
+      <h1>${ornament}投资年代记${ornament}</h1>
+      <p><span>翻开当年的新闻，为家庭配仓。</span><span>你能跑赢两位 AI 对手吗？</span></p>
+      <div class="boarding">
+        <div class="signature">
+          <label for="nickname">玩家昵称</label>
+          <input id="nickname" type="text" autocomplete="off" spellcheck="false" required aria-describedby="name-note" placeholder="写下你的昵称" value="${esc(signature)}">
+          <button data-act="roll-name" title="随机取名" aria-label="随机取名">${icon('dice')}</button>
+        </div>
+        <div class="edition-select" role="group" aria-label="旅程长度">${buttons}</div>
+      </div>
+      <small id="name-note" role="status">${nameDisclosure}</small>
+    </div>
+    <section class="country-grid" aria-label="选择国家">${ticket('us')}${ticket('jp')}</section>
     <section class="agents-roster" aria-label="本局的两位 AI 智能体"><div class="roster-heading"><h2>AI 对手席</h2><span>${config.apiKey ? '已配置模型 · '+esc(config.model) : '规则托管 · 可连接模型'}</span></div>${rivalIdentity('aggressive')}${rivalIdentity('conservative')}</section>${communityPanel()}${foot()}`;
 }
 function scene() {
-  const a = publicRound(state),
-    [first, last] = limits();
-  return `<section class="scene ${state.country}"><div><div class="overline">${countryNames[state.country]} / ${EDITIONS[state.edition].name} / ${COUNTRIES[state.country].currency}</div><h1>${a.year}<span style="font:500 .35em var(--serif)">　年初</span></h1><p>${a.age} 岁 · ${esc(a.stage)} · ${a.household.married ? '已婚' : '单身'}${a.household.children.length ? ' · ' + a.household.children.length + ' 名子女' : ''}</p></div><div class="scene-right"><b>${state.round + 1} / ${last-first+1}</b><div class="track"><i style="width:${((state.round + 1) / (last-first+1)) * 100}%"></i></div><small>${first} — ${last}</small></div></section>`;
+  const a = publicRound(state), [first, last] = limits();
+  return `<section class="scene ${state.country}">
+    <div class="postage"><img src="${printPath(state.country)}" alt="">${postmark(state.country, a.year, '开年')}</div>
+    <h1>${a.year}<span>年初</span></h1>
+    <div class="household"><strong>${countryNames[state.country]} · ${EDITIONS[state.edition].name} · ${COUNTRIES[state.country].currency}</strong>
+      <p>${a.age} 岁 · ${esc(a.stage)} · ${a.household.married ? '已婚' : '单身'}${a.household.children.length ? ' · ' + a.household.children.length + ' 名子女' : ''}</p>
+    </div>
+    <div class="scene-right"><b>第 ${state.round + 1} / ${last-first+1} 期</b><small>${first} — ${last}</small>
+      <div class="track"><i style="width:${((state.round + 1) / (last-first+1)) * 100}%"></i></div>
+    </div>
+  </section>`;
 }
 function stats(entries) {
   return `<div class="stats">${entries.map(([k, v]) => `<div><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')}</div>`;
 }
+const basicAssets = ['broad','bond','gold','cash'];
+const sectors = ['tech','consumer','health'];
+const assetInk = Object.fromEntries(ASSET_KEYS.map((key, i) => [key, assetColors[i]]));
 function bars(allocation) {
-  return `<div class="bar-stack" aria-hidden="true">${ASSET_KEYS.map((k, i) => `<i style="background:${assetColors[i]};width:${allocation[k]}%"></i>`).join('')}</div>`;
+  return `<div class="bar-stack" aria-hidden="true">${[...basicAssets,...sectors].map(k =>
+    `<i style="background:${assetInk[k]};width:${allocation[k]}%"></i>`).join('')}</div>`;
 }
 function weightRow(k) {
- const i=ASSET_KEYS.indexOf(k);
- return `<label class="alloc-row"><span><i class="swatch" style="--sw:${assetColors[i]}"></i>${esc(label(k))}</span><input type="number" min="0" max="100" step="1" inputmode="numeric" data-weight-num="${k}" aria-label="${esc(label(k))}百分比" value="${draft[k]}"><input type="range" min="0" max="100" data-weight="${k}" aria-label="调整${esc(label(k))}" value="${draft[k]}"></label>`;
+  const name = esc(label(k));
+  return `<div class="alloc-row" style="--sw:${assetInk[k]}">
+    <label for="weight-${k}"><i class="swatch"></i>${name}</label>
+    <input type="range" id="weight-${k}" min="0" max="100" data-weight="${k}" aria-label="调整${name}" value="${draft[k]}" style="--weight:${draft[k]}%">
+    <span class="weight-value"><input type="number" min="0" max="100" step="1" inputmode="numeric" data-weight-num="${k}" aria-label="${name}百分比" value="${draft[k]}">%</span>
+  </div>`;
 }
 function allocationForm() {
- const round=publicRound(state);
- return `<section id="portfolio-order" class="card allocation-card"><div class="section-head"><h2>你的资产配置</h2><small>占比 %</small></div><div id="allocation-bar">${bars(draft)}</div>
- <div class="asset-group"><h3>基础资产</h3>${['broad','bond','gold','cash'].map(weightRow).join('')}</div>
- <div class="asset-group"><h3>行业股票${state.country==='jp'?' · '+(round.country.assets.find(a=>a.key==='tech').overseas?'海外持仓，日元计价':'日本本土 ETF'):''}</h3>${['tech','consumer','health'].map(weightRow).join('')}</div>
- <button class="primary wide" data-act="settle" ${blocked()?'disabled':''}>结算 ${round.year} 年</button><p class="caption">调整一项，其余按比例分配。非现金资产每次成交收费 0.1%。</p></section>`;
+  const round=publicRound(state);
+  return `<section class="card allocation-card"><div class="section-head"><h2>${icon('dial')}你的资产配置</h2><small>合计 100%</small></div>
+    <div id="allocation-bar">${bars(draft)}</div>
+    <p class="cash-hint${draft.cash ? '' : ' empty'}" role="status">${cashHint()}</p>
+    <div class="asset-group"><h3>基础资产</h3>${basicAssets.map(weightRow).join('')}</div>
+    <div class="asset-group"><h3>行业股票${state.country==='jp'?' · '+(round.country.assets.find(a=>a.key==='tech').overseas?'海外持仓，日元计价':'日本本土 ETF'):''}</h3>${sectors.map(weightRow).join('')}</div>
+    <button class="primary wide" data-act="settle" ${blocked()?'disabled':''}>结算 ${round.year} 年 ${icon('arrow')}</button>
+    <p class="caption">非现金资产每次成交收费 0.1%。</p>
+  </section>`;
 }
 function blocked() {
   return busy === 'round' || (enabled && !pack);
@@ -402,8 +501,9 @@ function photo(n, large=false) {
 function pressCard(n, openingText) {
  const lead = openingText && n.summary.endsWith(openingText) ? n.summary.slice(0,-openingText.length).trim() : n.summary;
  const summary = lead || n.summary;
- return `<article class="card press-card"><div class="press-heading"><span>年度新闻</span><time>${esc(n.date)}</time></div>${photo(n,true)}
-   <div class="press-body"><h2>${esc(n.title)}</h2><p>${esc(summary)}</p><button class="action-link" data-press="${n.year}">市场影响与出处</button></div></article>`;
+ return `<article class="card press-card"><div class="press-heading"><span>${icon('news')}年度新闻</span><time>${esc(n.date)}</time></div>
+   <h2>${esc(n.title)}</h2>${photo(n,true)}
+   <div class="press-body"><p>${esc(summary)}</p><button class="action-link" data-press="${n.year}">市场影响与出处 ${icon('arrow')}</button></div></article>`;
 }
 function photoCredit(n) {
  return `<small>${esc(n.imageCredit)} · <a href="${esc(n.imageSource)}" target="_blank" rel="noopener noreferrer">照片出处</a> · ${n.imageLicenseUrl?`<a href="${esc(n.imageLicenseUrl)}" target="_blank" rel="noopener noreferrer">${esc(n.imageLicense)}</a>`:esc(n.imageLicense)}</small>`;
@@ -430,24 +530,42 @@ function market(round) {
     <a class="brief-source" href="${esc(era.sourceUrl)}" target="_blank" rel="noopener noreferrer">${esc(era.sourceTitle)} ↗</a></article>${briefs}</section>`;
 }
 function board() {
-  const r=publicRound(state);
-  return `${scene()}<div class="section-tabs" role="tablist"><button role="tab" data-tab="board" aria-selected="${mode==='board'}">投资台</button><button role="tab" data-tab="ledger" aria-selected="${mode==='ledger'}">家庭账本</button></div>
-  ${mode==='ledger'?ledger():`${indicatorTape(r)}<div class="board journal-board"><div class="stack news-desk">${pressCard(NEWS[state.country][r.year-1], r.briefing[0]?.text)}<a class="mobile-order-link" href="#portfolio-order">去配仓 ↓</a>${market(r)}</div>
-  <div class="stack portfolio-desk"><section class="card compact-budget"><div class="section-head"><h2>家庭账本</h2><small>${COUNTRIES[state.country].currency} · ${r.isPartial?'预算至 '+esc(r.asOf):'全年预算'}</small></div>${stats([['净资产',nfmt(accountNetWorth(state.accounts.player))],['预计收入',nfmt(r.household.periodIncome)],['日常开支',nfmt(r.household.periodExpense)]])}</section>${allocationForm()}${opponents()}</div></div>`}${foot()}`;
+  const r = publicRound(state);
+  return `<div class="${mode==='board'?'edition-sheet':'ledger-sheet'}">${scene()}
+    <div class="desk-nav">
+      <div class="section-tabs" role="tablist">
+        <button role="tab" data-tab="board" aria-selected="${mode==='board'}">${icon('market')}投资台</button>
+        <button role="tab" data-tab="ledger" aria-selected="${mode==='ledger'}">${icon('ledger')}家庭账本</button>
+      </div>
+      ${mode==='board' ? '<a class="mobile-order-link" href="#portfolio-order">去配仓 ↓</a>' : ''}
+    </div>
+    ${mode==='ledger' ? ledger() : `${indicatorTape(r)}${margins(previousEdition(state.country,r.year))}
+      <div class="board journal-board">
+        <div class="stack news-desk">${pressCard(NEWS[state.country][r.year-1],r.briefing[0]?.text)}${market(r)}</div>
+        <div class="stack portfolio-desk" id="portfolio-order" tabindex="-1">
+          <section class="card compact-budget">
+            <div class="section-head"><h2>${icon('ledger')}家庭账本</h2><small>${COUNTRIES[state.country].currency} · ${r.isPartial?'预算至 '+esc(r.asOf):'全年预算'}</small></div>
+            ${stats([['净资产',nfmt(accountNetWorth(state.accounts.player))],['预计收入',nfmt(r.household.periodIncome)],['日常开支',nfmt(r.household.periodExpense)]])}
+          </section>
+          ${allocationForm()}${opponents()}
+        </div>
+      </div>`}</div>${foot()}`;
+}
+function cashHint() {
+  return draft.cash ? '加减仓只动现金。直接调现金会按比例调整其他持仓。' : '现金已用完，继续加仓请先减持其他资产。';
 }
 function setWeight(key, value) {
   if (!state || state.finished || pending || !Number.isFinite(value)) return;
-  const n = Math.min(100, Math.max(0, Math.round(value))),
-    others = ASSET_KEYS.filter((k) => k !== key),
-    total = others.reduce((s, k) => s + draft[k], 0),
-    shares = others.map((k) => ({ k, v: (100 - n) * (total ? draft[k] / total : 1 / others.length) }));
-  draft[key] = n;
-  for (const s of shares) draft[s.k] = Math.floor(s.v);
-  let left = 100 - Object.values(draft).reduce((a, b) => a + b, 0);
-  shares.sort((a, b) => (b.v % 1) - (a.v % 1));
-  for (let i = 0; i < left; i++) draft[shares[i].k]++;
+  // Use the original proportions for the whole gesture, even through 100% cash.
+  const base = key === 'cash' && cashDrag?.slider.isConnected ? cashDrag.base : draft;
+  draft = adjustAllocation(base, key, value);
+  const hint = root.querySelector('.cash-hint');
+  if (hint.textContent !== cashHint()) hint.textContent = cashHint();
+  hint.classList.toggle('empty',draft.cash===0);
   for (const k of ASSET_KEYS) {
-    root.querySelector(`[data-weight="${k}"]`).value = draft[k];
+    const slider = root.querySelector(`[data-weight="${k}"]`);
+    slider.value = draft[k];
+    slider.style.setProperty('--weight', draft[k]+'%');
     root.querySelector(`[data-weight-num="${k}"]`).value = draft[k];
   }
   document.querySelector('#allocation-bar').innerHTML = bars(draft);
@@ -714,11 +832,12 @@ function recap() {
   const r = state.history.at(-1);
   const next = state.finished ? '查看终局复盘' : '进入 ' + (r.year + 1) + ' 年';
   return (
-    '<section class="endhead"><div class="overline">' +
+    '<section class="endhead receipt"><div class="overline">' +
     countryNames[state.country] +
     ' / '+(r.isPartial?'阶段结算 · '+esc(r.asOf):'年末结算')+'</div><div class="section-head"><h1>' +
     r.year +
-    ' 年账单</h1><button class="primary" data-act="continue">' +
+    ' 年账单</h1>' + postmark(state.country, r.year, '已结算') +
+    '<button class="primary" data-act="continue">' +
     next +
     ' →</button></div>' +
     stats([
@@ -929,6 +1048,39 @@ function riskPanel() {
     source: '名义回报 · ' + (historical ? 'OECD 隔夜银行间报价 · 按年取 12 个月均值' : '固定年利率 ' + fixed + '%'),
   });
 }
+// The preview only receives the city print and formatted figures already available at the end.
+async function previewSouvenir() {
+  if (!state?.finished || pending) return;
+  const { country, edition, history, endReason } = state;
+  const { player } = campaignSummary(state).accounts;
+  const final = history.at(-1);
+  const print = root.querySelector('.souvenir-art img');
+  modal('旅程纪念票', '<div class="keepsake" role="status">正在印制纪念票…</div>');
+  const holder = dialog.querySelector('.keepsake');
+  try {
+    const wealth = nfmt(player.netWorth);
+    const png = await souvenirPNG(print, {
+      country, name: countryNames[country], edition: EDITIONS[edition].name,
+      start: history[0].year, end: final.asOf, year: final.year, count: history.length,
+      stamp: endReason === 'bankruptcy' ? '已出局' : '已通关',
+      wealth, currency: COUNTRIES[country].currency,
+      total: player.investmentReturn == null ? '—' : scoreReturn.format(player.investmentReturn),
+      annual: pct(player.annualizedReturn),
+    });
+    if (!holder.isConnected) return;
+    const image = new Image();
+    image.src = png;
+    image.alt = `${countryNames[country]}旅程纪念票，最终净资产 ${wealth}`;
+    const link = document.createElement('a');
+    link.className = 'primary';
+    link.textContent = '保存纪念票';
+    link.download = `人生CFO-${countryNames[country]}-${history[0].year}-${final.year}.png`;
+    link.href = png;
+    holder.replaceChildren(image, link);
+  } catch {
+    holder.textContent = '纪念票印制失败，请检查图片是否加载完成后重试。';
+  }
+}
 function ending() {
   const summary = campaignSummary(state),
     records = state.history,
@@ -949,14 +1101,20 @@ function ending() {
     ];
   });
   return (
-    '<section class="endhead"><div class="overline">' +
+    `<section class="endhead souvenir">
+      <button type="button" class="souvenir-art" data-act="souvenir">
+        <img src="${printPath(state.country)}" alt="">
+        ${postmark(state.country, records.at(-1).year, state.endReason==='bankruptcy'?'已出局':'已通关')}
+        <span>收藏纪念票 ${icon('arrow')}</span>
+      </button>
+      <div class="overline">` +
     countryNames[state.country] +
-    ' / ' +
+    ' · ' + EDITIONS[state.edition].name + ' / ' +
     records[0].year +
     ' — ' +
     records.at(-1).year +
     '</div><h1>' +
-    (state.endReason === 'bankruptcy' ? '家庭破产，旅程结束' : EDITIONS[state.edition].name+' · 合上这本手记') +
+    (state.endReason === 'bankruptcy' ? '家庭破产，旅程结束' : (state.edition === 'full' ? '四十年' : '十年')+'投资手记') +
     '</h1><p>' +
     (state.endReason === 'bankruptcy'
       ? '出售可用资产后，家庭净资产已耗尽。'
@@ -977,7 +1135,7 @@ function ending() {
       ? ledger()
       : mode === 'graph'
         ? graph()
-        : '<div class="stack"><section class="card">' +
+        : '<div class="stack final-report"><section class="card final-totals">' +
           stats([
             ['最终净资产', nfmt(player.netWorth)],
             ['完整年度名义年化', pct(player.annualizedReturn)],
@@ -1020,6 +1178,7 @@ function sources() {
             ),
         )
         .join('') +
+      '<h3>上年报刊</h3><p>当地热点按国家视角编辑选取，链接至新闻、年度回顾或档案。可查到完整榜单的年份另列 Google 年度全球新闻热搜，依据搜索热度增幅，标题为中文概述。外链可能为事后回顾。股民茶座取材自上年简报与游戏行情，短评为创作。</p>' +
       '<p>生活费按本国历史 CPI 调整，年末确认后进入下一年预算。工资基数按每年 2.5% 的模拟趋势增长。起始家计和个人事件为游戏设定。</p><h3>历史数据</h3>' +
       [
         ...MARKET_SOURCES,
@@ -1040,7 +1199,7 @@ function sources() {
 function help() {
   modal(
     '怎么玩',
-    '<div class="prose"><h3>年初 · 配仓</h3><p>读年初情报，调整基础资产与行业股票的比例，总计 100%。在「AI 智能体对手」中展开分析，可查看理由或采用建议。</p><h3>年末 · 对账</h3><p>先计算投资回报，再将工资、生活费和随机家庭事件记入现金。现金不足时按比例变现。三方使用同一起点和家庭经历，计收相同的交易费。</p><h3>终局 · 复盘</h3><p>玩家净资产耗尽或走到 2026 年观察期末时结束。看画像、重读关键决策，沿事件卡探索历史。收益曲线以 100 为起点，家庭净资产以美元或日元计价。</p><h3>AI 对手</h3><p>进取型 AI 的股票仓位至少 60%，稳健型 AI 至多 40%。默认由规则托管；连接自己的模型后，两位智能体依据同一份年初情报分别决策。四条路线分别保存进度。</p></div>',
+    '<div class="prose"><h3>年初 · 配仓</h3><p>读年初情报，调整基础资产与行业股票的比例，总计 100%。加仓用现金，减仓回到现金。直接调整现金会按比例调整其他持仓，全现金时首次转出将均分。在「AI 智能体对手」中展开分析，可查看理由或采用建议。</p><h3>年末 · 对账</h3><p>先计算投资回报，再将工资、生活费和随机家庭事件记入现金。现金不足时按比例变现。三方使用同一起点和家庭经历，计收相同的交易费。</p><h3>终局 · 复盘</h3><p>玩家净资产耗尽或走到 2026 年观察期末时结束。看画像、重读关键决策，沿事件卡探索历史。收益曲线以 100 为起点，家庭净资产以美元或日元计价。</p><h3>AI 对手</h3><p>进取型 AI 的股票仓位至少 60%，稳健型 AI 至多 40%。默认由规则托管；连接自己的模型后，两位智能体依据同一份年初情报分别决策。四条路线分别保存进度。</p></div>',
   );
 }
 function render() {
@@ -1062,7 +1221,7 @@ compactChart.addEventListener('change', () => {
 function settle() {
   if (!state || state.finished || pending || blocked()) return;
   state = settleCampaign(state, draft, pack);
-  if (state.finished) community.finish(state);
+  if (state.finished) community.finish(state,runNickname);
   pending = true;
   review = pack = null;
   reportAccount = 'player';
@@ -1087,8 +1246,35 @@ document.addEventListener('click', (e) => {
   if (!el || el.disabled) return;
   const d = el.dataset;
   if (d.act === 'stats-retry') return void community.retry();
-  if (d.edition && !state && Object.hasOwn(EDITIONS,d.edition)) {selectedEdition=d.edition;write(savePrefix+'edition',selectedEdition);render();return;}
+  if (d.act === 'scores') {
+    root.querySelector('[data-community]').scrollIntoView();
+    root.querySelector('[data-act="stats-retry"]').focus({preventScroll:true});
+    return;
+  }
+  if (d.edition && !state && Object.hasOwn(EDITIONS,d.edition)) {
+    selectedEdition=d.edition;
+    write(savePrefix+'edition',selectedEdition);
+    render();
+    root.querySelector('.country-grid').classList.add('reissued');
+    root.querySelector(`[data-edition="${d.edition}"]`).focus({preventScroll:true});
+    return;
+  }
+  if ((d.margin || d.newsScope) && state && !state.finished && !pending) {
+    const edition = previousEdition(state.country,visibleYear());
+    if (d.newsScope) return switchHeadlines(el,edition);
+    const title = d.margin==='headlines' ? '热点十条' : '股民茶座';
+    return modal(edition.year+' · '+title,`<div class="margin-dialog">${editionContents(edition,d.margin)}</div>`);
+  }
   if (d.press && state && !state.finished && Number(d.press)===publicRound(state)?.year-1) return pressDetails(NEWS[state.country][d.press]);
+  if (d.act === 'roll-name' && !state) {
+    const pick = words => words[Math.floor(Math.random()*words.length)];
+    const input = root.querySelector('#nickname');
+    input.value = pick(['月下','逆风','小岛','浅草','半仓','慢跑','午后','长线','银座','华尔街']) +
+      pick(['招财猫','灯塔','旅人','树懒','狐狸','栗子','小熊','海鸥','雨燕','阿福']);
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    return;
+  }
+  if (d.resume) return resume(d.resume,true);
   if (d.country) return resume(d.country);
   if (d.new) return initial(d.new);
   if ((d.event || d.mapEvent) && state) return openEvent(d.event || d.mapEvent);
@@ -1110,6 +1296,7 @@ document.addEventListener('click', (e) => {
   if (d.tab && state) {
     mode = d.tab;
     render();
+    root.querySelector('[role="tab"][aria-selected="true"]')?.focus({preventScroll:true});
     return;
   }
   if (d.trough && state?.finished) {
@@ -1142,6 +1329,9 @@ document.addEventListener('click', (e) => {
     return;
   }
   switch (d.act) {
+    case 'souvenir':
+      void previewSouvenir();
+      break;
     case 'settings':
       settings();
       break;
@@ -1194,7 +1384,22 @@ document.addEventListener('click', (e) => {
       break;
   }
 });
+let cashDrag = null;
+document.addEventListener('pointerdown', e => {
+  if (!e.target.matches('[data-weight]')) return;
+  // Chrome can fire the first range input before it commits the number field.
+  if (document.activeElement?.matches('[data-weight-num]')) document.activeElement.blur();
+  if (e.target.dataset.weight==='cash') cashDrag = { slider:e.target, base:draft };
+});
+function endCashDrag() { cashDrag = null; }
+document.addEventListener('pointerup', endCashDrag);
+document.addEventListener('pointercancel', endCashDrag);
 document.addEventListener('input', (e) => {
+  if (e.target.id==='nickname') {
+    signature = e.target.value;
+    e.target.removeAttribute('aria-invalid');
+    root.querySelector('#name-note').textContent = nameDisclosure;
+  }
   if (e.target.matches('[data-weight]')) setWeight(e.target.dataset.weight, e.target.valueAsNumber);
   if (e.target.matches('[data-scrub]')) {
     focus = e.target.valueAsNumber;
@@ -1297,7 +1502,13 @@ if (location.hash === '#home') {
 }
 const previousSlot=stored(activeKey);
 if (/^(us|jp)-(short|full)$/.test(previousSlot||'')) {
-  const [country,edition]=previousSlot.split('-'); selectedEdition=edition;loadGame(country);
+  const [country,edition]=previousSlot.split('-'); selectedEdition=edition;
+  if (loadGame(country) && !state.finished && !runNickname) {
+    // Legacy in-progress saves need one signature before resuming. Leave them intact.
+    state = null;
+    pack = null;
+    pending = enabled = false;
+  }
 }
 render();
 const community = startCommunity(refreshCommunity);
@@ -1400,6 +1611,16 @@ function eventConnections(events) {
   );
 }
 document.addEventListener('keydown', (event) => {
+  const tab = event.target.closest('[role="tab"]');
+  if (tab && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+    event.preventDefault();
+    const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]')];
+    const delta = event.key === 'ArrowLeft' ? -1 : 1;
+    const index = (tabs.indexOf(tab) + delta + tabs.length) % tabs.length;
+    const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1) : tabs[index];
+    next.click();
+    return;
+  }
   const node = event.target.closest('g[data-map-event]');
   if (node && ['Enter', ' '].includes(event.key)) {
     event.preventDefault();

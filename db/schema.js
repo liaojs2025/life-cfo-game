@@ -15,6 +15,8 @@ export const finishes = sqliteTable('finishes', {
   investmentReturn: real('investment_return').notNull(),
   recordedAt: integer('recorded_at').notNull(),
   finishedAt: integer('finished_at'),
+  nickname: text('nickname'),
+  analytics: text('analytics_json', { mode: 'json' }),
 }, t => [
   index('finish_time').on(t.recordedAt),
   index('finish_outcome').on(t.outcome),

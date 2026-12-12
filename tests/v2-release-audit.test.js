@@ -132,3 +132,38 @@ test('finish times survive lost acknowledgements and old offline saves keep thei
   assert.equal(summary.leaderboard.filter(row => row.country === 'jp').length, 1);
   assert.deepEqual(Object.keys(storage), []);
 });
+
+test('a named finish waits for an upgraded server and keeps its original name across a reload', async t => {
+  const storage = memoryStorage();
+  const fields = { localStorage:storage, location:new URL('http://127.0.0.1:4173'), window:new EventTarget() };
+  for (const [key,value] of Object.entries(fields)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+    t.after(()=>{if (previous) Object.defineProperty(globalThis,key,previous); else delete globalThis[key];});
+  }
+  t.mock.timers.enable({apis:['setTimeout']});
+  let version = 1;
+  const events = [];
+  t.mock.method(globalThis,'fetch', async (_url,options) => {
+    const event = options.body && JSON.parse(options.body);
+    if (event?.type==='finish') events.push(event);
+    return Response.json({views:1,completions:events.length,recent:[],leaderboard:[]},
+      {headers:version===2 ? {'X-Community-Version':'2'} : {}});
+  });
+  const waiting = Promise.withResolvers();
+  const client = startCommunity((_,failed)=>{if(failed) waiting.resolve();});
+  client.finish(cashJourney('jp','short'),'  夏日  ');
+  await waiting.promise;
+  const key = 'life-cfo-named-result-outbox-'+seed;
+  assert.equal(storage.getItem('life-cfo-result-outbox-'+seed),null);
+  assert.equal(JSON.parse(storage.getItem(key)).nickname,'夏日');
+  assert.equal(events.length,0);
+  storage.setItem('life-cfo-editions-1-nickname','冬夜');
+  version=2;
+  const delivered = Promise.withResolvers();
+  startCommunity(summary=>{if(summary?.completions) delivered.resolve();});
+  await delivered.promise;
+  assert.equal(events.length,1);
+  assert.equal(events[0].nickname,'夏日');
+  assert.equal(storage.getItem(key),null);
+});
